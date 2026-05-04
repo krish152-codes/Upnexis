@@ -46,8 +46,12 @@ export function FloatingMentor() {
 
     try {
       const token = localStorage.getItem('upnexis_token');
+      if (!token) {
+        throw new Error('Not logged in. Please sign in to use the AI Mentor.');
+      }
+
+      // Send history WITHOUT the new message appended — backend receives it via `message` field
       const history = messages.slice(-6).map((m) => ({ role: m.role, content: m.content }));
-      history.push({ role: 'user', content: text });
 
       const res = await fetch('http://localhost:8000/ai/mentor', {
         method: 'POST',
@@ -56,17 +60,23 @@ export function FloatingMentor() {
       });
 
       setIsTyping(false);
-      if (!res.ok) throw new Error('API error');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || `Server error ${res.status}`);
+      }
       const data = await res.json();
 
       const botMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: data.response };
       setMessages((prev) => [...prev, botMsg]);
       if (!isOpen) setUnreadCount((n) => n + 1);
-    } catch {
+    } catch (err: any) {
       setIsTyping(false);
+      const msg = err?.message?.includes('Not logged in')
+        ? 'Please log in first to use the AI Mentor. 🔐'
+        : err?.message || 'Backend not reachable. Make sure the server is running.';
       setMessages((prev) => [...prev, {
         id: (Date.now() + 1).toString(), role: 'assistant',
-        content: 'Backend not reachable. Start the server with `uvicorn app.main:app --reload`.',
+        content: msg,
       }]);
     } finally {
       setIsLoading(false);

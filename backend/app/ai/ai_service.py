@@ -3,7 +3,14 @@ import json
 import re
 from typing import Any
 from openai import AsyncOpenAI
+from fastapi import HTTPException
 from app.config.db import settings
+
+if not settings.OPENAI_API_KEY or settings.OPENAI_API_KEY.startswith("sk-your"):
+    raise RuntimeError(
+        "❌ OPENAI_API_KEY is not set or is still the placeholder. "
+        "Open backend/.env and set OPENAI_API_KEY=sk-<your real key>."
+    )
 
 client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
@@ -68,8 +75,16 @@ Be encouraging, specific, actionable. Max 400 words. Use bullets/numbers when li
     for h in history[-12:]:
         if h.get("role") in ("user","assistant") and h.get("content"):
             msgs.append({"role":h["role"],"content":h["content"]})
-    response = await client.chat.completions.create(model="gpt-3.5-turbo", messages=msgs, temperature=0.7, max_tokens=800)
-    return response.choices[0].message.content
+    # Always append the current user message last (frontend no longer duplicates it)
+    msgs.append({"role": "user", "content": message})
+    try:
+        response = await client.chat.completions.create(model="gpt-3.5-turbo", messages=msgs, temperature=0.7, max_tokens=800)
+        return response.choices[0].message.content
+    except Exception as e:
+        err = str(e)
+        if "401" in err or "invalid_api_key" in err or "Incorrect API key" in err:
+            raise HTTPException(status_code=500, detail="OpenAI API key is invalid. Update OPENAI_API_KEY in backend/.env")
+        raise HTTPException(status_code=500, detail=f"AI mentor error: {err}")
 
 
 async def generate_career_roadmap(domain, current_skills, goal):

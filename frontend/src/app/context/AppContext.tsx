@@ -1,4 +1,10 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+// src/app/context/AppContext.tsx
+// Fully connected to backend API — replaces the old mock version
+
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { authAPI, domainsAPI, skillsAPI, tasksAPI, certificatesAPI, achievementsAPI, socialAPI, projectsAPI } from '../services/api';
+
+// ─── Interfaces ────────────────────────────────────────────────────────────────
 
 export interface TestQuestion {
   question: string;
@@ -119,15 +125,8 @@ export interface CustomTemplateSettings {
   id: string;
   name: string;
   fontFamily: string;
-  fontSize: {
-    heading: number;
-    body: number;
-  };
-  colors: {
-    primary: string;
-    secondary: string;
-    text: string;
-  };
+  fontSize: { heading: number; body: number };
+  colors: { primary: string; secondary: string; text: string };
   sections: string[];
   layout: 'single-column' | 'two-column';
 }
@@ -142,62 +141,131 @@ interface AppContextType {
   socialLinks: SocialLink[];
   projects: Project[];
   isAuthenticated: boolean;
+  isLoading: boolean;
+  authError: string | null;
 
-  // Auth
-  login: (email: string, password: string) => void;
-  signup: (user: User, password: string) => void;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (user: User & { password: string }) => Promise<void>;
   logout: () => void;
-  updateUser: (user: User) => void;
+  updateUser: (user: User) => Promise<void>;
 
-  // Tasks
   addTasks: (tasks: Task[]) => void;
   updateTask: (id: string, task: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   updateTaskStatus: (id: string, status: Task['status']) => void;
 
-  // Domains
-  addDomain: (domain: Omit<Domain, 'id'>) => void;
-  updateDomain: (id: string, domain: Partial<Domain>) => void;
-  deleteDomain: (id: string) => void;
+  addDomain: (domain: Omit<Domain, 'id'>) => Promise<void>;
+  updateDomain: (id: string, domain: Partial<Domain>) => Promise<void>;
+  deleteDomain: (id: string) => Promise<void>;
 
-  // Skills
-  addSkill: (skill: Omit<Skill, 'id'>) => void;
-  updateSkill: (id: string, skill: Partial<Skill>) => void;
-  deleteSkill: (id: string) => void;
+  addSkill: (skill: Omit<Skill, 'id'>) => Promise<void>;
+  updateSkill: (id: string, skill: Partial<Skill>) => Promise<void>;
+  deleteSkill: (id: string) => Promise<void>;
 
-  // Certificates
-  addCertificate: (certificate: Omit<Certificate, 'id'>) => void;
-  updateCertificate: (id: string, certificate: Partial<Certificate>) => void;
-  deleteCertificate: (id: string) => void;
+  addCertificate: (certificate: Omit<Certificate, 'id'>) => Promise<void>;
+  updateCertificate: (id: string, certificate: Partial<Certificate>) => Promise<void>;
+  deleteCertificate: (id: string) => Promise<void>;
 
-  // Achievements
-  addAchievement: (achievement: Omit<Achievement, 'id'>) => void;
-  updateAchievement: (id: string, achievement: Partial<Achievement>) => void;
-  deleteAchievement: (id: string) => void;
+  addAchievement: (achievement: Omit<Achievement, 'id'>) => Promise<void>;
+  updateAchievement: (id: string, achievement: Partial<Achievement>) => Promise<void>;
+  deleteAchievement: (id: string) => Promise<void>;
 
-  // Social Links
-  addSocialLink: (link: Omit<SocialLink, 'id'>) => void;
-  updateSocialLink: (id: string, link: Partial<SocialLink>) => void;
-  deleteSocialLink: (id: string) => void;
+  addSocialLink: (link: Omit<SocialLink, 'id'>) => Promise<void>;
+  updateSocialLink: (id: string, link: Partial<SocialLink>) => Promise<void>;
+  deleteSocialLink: (id: string) => Promise<void>;
 
-  // Skill Documents
   addSkillDocument: (skillId: string, document: Omit<SkillDocument, 'id'>) => void;
   deleteSkillDocument: (skillId: string, documentId: string) => void;
 
-  // Custom Templates
   customTemplate: CustomTemplateSettings | null;
   saveCustomTemplate: (template: CustomTemplateSettings) => void;
 
-  // Task Tests
   submitTest: (taskId: string, answers: number[]) => TestResult;
 
-  // Projects
-  addProject: (project: Omit<Project, 'id' | 'createdAt'>) => void;
-  updateProject: (id: string, project: Partial<Project>) => void;
-  deleteProject: (id: string) => void;
-  updateProjectStatus: (id: string, status: Project['status']) => void;
+  addProject: (project: Omit<Project, 'id' | 'createdAt'>) => Promise<void>;
+  updateProject: (id: string, project: Partial<Project>) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
+  updateProjectStatus: (id: string, status: Project['status']) => Promise<void>;
   toggleMilestone: (projectId: string, milestoneId: string) => void;
 }
+
+// ─── Helpers ───────────────────────────────────────────────────────────────────
+
+function mapTask(t: any): Task {
+  return {
+    id: t._id || t.id,
+    title: t.title,
+    description: t.description,
+    difficulty: t.difficulty,
+    status: t.status,
+    domain: t.domain,
+    skills: t.skills || [],
+    technologies: t.technologies || [],
+    outcome: t.outcome || '',
+    estimatedTime: t.estimated_time || t.estimatedTime,
+    goalType: t.goal_type || t.goalType,
+    createdAt: new Date(t.created_at || t.createdAt || Date.now()),
+    completedAt: t.completed_at ? new Date(t.completed_at) : undefined,
+    notes: t.notes,
+    hasTest: t.has_test || t.hasTest,
+    testQuestions: t.test_questions || t.testQuestions,
+    testResult: t.test_result || t.testResult,
+  };
+}
+
+function mapDomain(d: any): Domain {
+  return {
+    id: d._id || d.id,
+    name: d.name,
+    category: d.category || '',
+    isCustom: d.is_custom || d.isCustom || false,
+  };
+}
+
+function mapSkill(s: any): Skill {
+  return {
+    id: s._id || s.id,
+    name: s.name,
+    domain: s.domain,
+    proficiency: s.proficiency,
+    technologies: s.technologies || [],
+    documents: s.documents || [],
+  };
+}
+
+function mapCert(c: any): Certificate {
+  return { id: c._id || c.id, title: c.title, issuer: c.issuer, date: c.date, credentialUrl: c.credential_url || c.credentialUrl };
+}
+
+function mapAchievement(a: any): Achievement {
+  return { id: a._id || a.id, title: a.title, description: a.description, date: a.date };
+}
+
+function mapSocialLink(l: any): SocialLink {
+  return { id: l._id || l.id, platform: l.platform, url: l.url, includeInResume: l.include_in_resume ?? l.includeInResume ?? false };
+}
+
+function mapProject(p: any): Project {
+  return {
+    id: p._id || p.id,
+    title: p.title,
+    description: p.description,
+    level: p.level,
+    domain: p.domain,
+    careerGoal: p.career_goal || p.careerGoal || '',
+    status: p.status,
+    techStack: p.tech_stack || p.techStack || [],
+    outcomes: p.outcomes || [],
+    milestones: (p.milestones || []).map((m: any) => ({ id: m._id || m.id || m.title, title: m.title, completed: m.completed || false })),
+    githubUrl: p.github_url || p.githubUrl,
+    liveUrl: p.live_url || p.liveUrl,
+    createdAt: new Date(p.created_at || p.createdAt || Date.now()),
+    completedAt: p.completed_at ? new Date(p.completed_at) : undefined,
+    notes: p.notes,
+  };
+}
+
+// ─── Context ───────────────────────────────────────────────────────────────────
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -209,27 +277,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [customTemplate, setCustomTemplate] = useState<CustomTemplateSettings | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Auth
-  const login = (email: string, password: string) => {
-    setUser({
-      name: 'Demo User',
-      email,
-      branch: 'Computer Science Engineering',
-      year: '3rd Year',
-    });
-    setIsAuthenticated(true);
+  // ── Bootstrap: restore session on page load ──
+  useEffect(() => {
+    const token = localStorage.getItem('upnexis_token');
+    if (!token) return;
+    (async () => {
+      try {
+        const me = await authAPI.me();
+        setUser(me);
+        setIsAuthenticated(true);
+        await loadAllData();
+      } catch {
+        localStorage.removeItem('upnexis_token');
+      }
+    })();
+  }, []);
+
+  async function loadAllData() {
+    try {
+      const [d, s, t, c, a, sl, p] = await Promise.allSettled([
+        domainsAPI.list(),
+        skillsAPI.list(),
+        tasksAPI.list(),
+        certificatesAPI.list(),
+        achievementsAPI.list(),
+        socialAPI.list(),
+        projectsAPI.list(),
+      ]);
+      if (d.status === 'fulfilled') setDomains((d.value as any[]).map(mapDomain));
+      if (s.status === 'fulfilled') setSkills((s.value as any[]).map(mapSkill));
+      if (t.status === 'fulfilled') setTasks((t.value as any[]).map(mapTask));
+      if (c.status === 'fulfilled') setCertificates((c.value as any[]).map(mapCert));
+      if (a.status === 'fulfilled') setAchievements((a.value as any[]).map(mapAchievement));
+      if (sl.status === 'fulfilled') setSocialLinks((sl.value as any[]).map(mapSocialLink));
+      if (p.status === 'fulfilled') setProjects((p.value as any[]).map(mapProject));
+    } catch (e) {
+      console.error('Failed to load data:', e);
+    }
+  }
+
+  // ── Auth ──────────────────────────────────────────────────────────────────────
+
+  const login = async (email: string, password: string) => {
+    setIsLoading(true);
+    setAuthError(null);
+    try {
+      const res = await authAPI.login(email, password);
+      localStorage.setItem('upnexis_token', res.access_token);
+      setUser(res.user);
+      setIsAuthenticated(true);
+      await loadAllData();
+    } catch (e: any) {
+      setAuthError(e.message || 'Login failed');
+      throw e;
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const signup = (newUser: User, password: string) => {
-    setUser(newUser);
-    setIsAuthenticated(true);
+  const signup = async (userData: User & { password: string }) => {
+    setIsLoading(true);
+    setAuthError(null);
+    try {
+      const res = await authAPI.register(userData);
+      localStorage.setItem('upnexis_token', res.access_token);
+      setUser(res.user);
+      setIsAuthenticated(true);
+    } catch (e: any) {
+      setAuthError(e.message || 'Registration failed');
+      throw e;
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const logout = () => {
+    localStorage.removeItem('upnexis_token');
     setUser(null);
     setTasks([]);
     setDomains([]);
@@ -241,303 +370,194 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(false);
   };
 
-  const updateUser = (updatedUser: User) => {
+  const updateUser = async (updatedUser: User) => {
+    await authAPI.updateProfile(updatedUser);
     setUser(updatedUser);
   };
 
-  // Tasks
-  const addTasks = (newTasks: Task[]) => {
-    setTasks((prev) => [...prev, ...newTasks]);
-  };
+  // ── Tasks (local state — already persisted via AI route) ──────────────────────
 
-  const updateTask = (id: string, taskUpdate: Partial<Task>) => {
+  const addTasks = (newTasks: Task[]) => setTasks((prev) => [...prev, ...newTasks]);
+
+  const updateTask = (id: string, taskUpdate: Partial<Task>) =>
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...taskUpdate } : t)));
+
+  const deleteTask = (id: string) =>
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+
+  const updateTaskStatus = (id: string, status: Task['status']) =>
     setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id ? { ...task, ...taskUpdate } : task
-      )
+      prev.map((t) => t.id === id ? { ...t, status, completedAt: status === 'completed' ? new Date() : undefined } : t)
     );
+
+  // ── Domains ───────────────────────────────────────────────────────────────────
+
+  const addDomain = async (domain: Omit<Domain, 'id'>) => {
+    const res = await domainsAPI.add({ name: domain.name, category: domain.category, is_custom: domain.isCustom });
+    setDomains((prev) => [...prev, mapDomain(res)]);
   };
 
-  const deleteTask = (id: string) => {
-    setTasks((prev) => prev.filter((task) => task.id !== id));
+  const updateDomain = async (id: string, domainUpdate: Partial<Domain>) => {
+    const res = await domainsAPI.update(id, domainUpdate);
+    setDomains((prev) => prev.map((d) => (d.id === id ? mapDomain(res) : d)));
   };
 
-  const updateTaskStatus = (id: string, status: Task['status']) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              status,
-              completedAt: status === 'completed' ? new Date() : undefined,
-            }
-          : task
-      )
-    );
+  const deleteDomain = async (id: string) => {
+    await domainsAPI.remove(id);
+    setDomains((prev) => prev.filter((d) => d.id !== id));
   };
 
-  // Domains
-  const addDomain = (domain: Omit<Domain, 'id'>) => {
-    const newDomain: Domain = {
-      ...domain,
-      id: Date.now().toString(),
-    };
-    setDomains((prev) => [...prev, newDomain]);
+  // ── Skills ────────────────────────────────────────────────────────────────────
+
+  const addSkill = async (skill: Omit<Skill, 'id'>) => {
+    const res = await skillsAPI.add({ name: skill.name, domain: skill.domain, proficiency: skill.proficiency, technologies: skill.technologies });
+    setSkills((prev) => [...prev, mapSkill(res)]);
   };
 
-  const updateDomain = (id: string, domainUpdate: Partial<Domain>) => {
-    setDomains((prev) =>
-      prev.map((domain) =>
-        domain.id === id ? { ...domain, ...domainUpdate } : domain
-      )
-    );
+  const updateSkill = async (id: string, skillUpdate: Partial<Skill>) => {
+    const res = await skillsAPI.update(id, skillUpdate);
+    setSkills((prev) => prev.map((s) => (s.id === id ? mapSkill(res) : s)));
   };
 
-  const deleteDomain = (id: string) => {
-    setDomains((prev) => prev.filter((domain) => domain.id !== id));
+  const deleteSkill = async (id: string) => {
+    await skillsAPI.remove(id);
+    setSkills((prev) => prev.filter((s) => s.id !== id));
   };
 
-  // Skills
-  const addSkill = (skill: Omit<Skill, 'id'>) => {
-    const newSkill: Skill = {
-      ...skill,
-      id: Date.now().toString(),
-    };
-    setSkills((prev) => [...prev, newSkill]);
+  // ── Certificates ──────────────────────────────────────────────────────────────
+
+  const addCertificate = async (certificate: Omit<Certificate, 'id'>) => {
+    const res = await certificatesAPI.add(certificate);
+    setCertificates((prev) => [...prev, mapCert(res)]);
   };
 
-  const updateSkill = (id: string, skillUpdate: Partial<Skill>) => {
-    setSkills((prev) =>
-      prev.map((skill) =>
-        skill.id === id ? { ...skill, ...skillUpdate } : skill
-      )
-    );
+  const updateCertificate = async (id: string, certUpdate: Partial<Certificate>) => {
+    const res = await certificatesAPI.update(id, certUpdate);
+    setCertificates((prev) => prev.map((c) => (c.id === id ? mapCert(res) : c)));
   };
 
-  const deleteSkill = (id: string) => {
-    setSkills((prev) => prev.filter((skill) => skill.id !== id));
+  const deleteCertificate = async (id: string) => {
+    await certificatesAPI.remove(id);
+    setCertificates((prev) => prev.filter((c) => c.id !== id));
   };
 
-  // Certificates
-  const addCertificate = (certificate: Omit<Certificate, 'id'>) => {
-    const newCertificate: Certificate = {
-      ...certificate,
-      id: Date.now().toString(),
-    };
-    setCertificates((prev) => [...prev, newCertificate]);
+  // ── Achievements ──────────────────────────────────────────────────────────────
+
+  const addAchievement = async (achievement: Omit<Achievement, 'id'>) => {
+    const res = await achievementsAPI.add(achievement);
+    setAchievements((prev) => [...prev, mapAchievement(res)]);
   };
 
-  const updateCertificate = (id: string, certificateUpdate: Partial<Certificate>) => {
-    setCertificates((prev) =>
-      prev.map((cert) =>
-        cert.id === id ? { ...cert, ...certificateUpdate } : cert
-      )
-    );
+  const updateAchievement = async (id: string, achievementUpdate: Partial<Achievement>) => {
+    const res = await achievementsAPI.update(id, achievementUpdate);
+    setAchievements((prev) => prev.map((a) => (a.id === id ? mapAchievement(res) : a)));
   };
 
-  const deleteCertificate = (id: string) => {
-    setCertificates((prev) => prev.filter((cert) => cert.id !== id));
+  const deleteAchievement = async (id: string) => {
+    await achievementsAPI.remove(id);
+    setAchievements((prev) => prev.filter((a) => a.id !== id));
   };
 
-  // Achievements
-  const addAchievement = (achievement: Omit<Achievement, 'id'>) => {
-    const newAchievement: Achievement = {
-      ...achievement,
-      id: Date.now().toString(),
-    };
-    setAchievements((prev) => [...prev, newAchievement]);
+  // ── Social Links ──────────────────────────────────────────────────────────────
+
+  const addSocialLink = async (link: Omit<SocialLink, 'id'>) => {
+    const res = await socialAPI.add(link);
+    setSocialLinks((prev) => [...prev, mapSocialLink(res)]);
   };
 
-  const updateAchievement = (id: string, achievementUpdate: Partial<Achievement>) => {
-    setAchievements((prev) =>
-      prev.map((ach) =>
-        ach.id === id ? { ...ach, ...achievementUpdate } : ach
-      )
-    );
+  const updateSocialLink = async (id: string, linkUpdate: Partial<SocialLink>) => {
+    const res = await socialAPI.update(id, linkUpdate);
+    setSocialLinks((prev) => prev.map((l) => (l.id === id ? mapSocialLink(res) : l)));
   };
 
-  const deleteAchievement = (id: string) => {
-    setAchievements((prev) => prev.filter((ach) => ach.id !== id));
+  const deleteSocialLink = async (id: string) => {
+    await socialAPI.remove(id);
+    setSocialLinks((prev) => prev.filter((l) => l.id !== id));
   };
 
-  // Social Links
-  const addSocialLink = (link: Omit<SocialLink, 'id'>) => {
-    const newLink: SocialLink = {
-      ...link,
-      id: Date.now().toString(),
-    };
-    setSocialLinks((prev) => [...prev, newLink]);
-  };
+  // ── Skill Documents (local only — no backend endpoint) ────────────────────────
 
-  const updateSocialLink = (id: string, linkUpdate: Partial<SocialLink>) => {
-    setSocialLinks((prev) =>
-      prev.map((link) =>
-        link.id === id ? { ...link, ...linkUpdate } : link
-      )
-    );
-  };
-
-  const deleteSocialLink = (id: string) => {
-    setSocialLinks((prev) => prev.filter((link) => link.id !== id));
-  };
-
-  // Skill Documents
   const addSkillDocument = (skillId: string, document: Omit<SkillDocument, 'id'>) => {
-    const newDocument: SkillDocument = {
-      ...document,
-      id: Date.now().toString(),
-    };
+    const newDoc: SkillDocument = { ...document, id: Date.now().toString() };
     setSkills((prev) =>
-      prev.map((skill) =>
-        skill.id === skillId
-          ? { ...skill, documents: [...(skill.documents || []), newDocument] }
-          : skill
-      )
+      prev.map((s) => s.id === skillId ? { ...s, documents: [...(s.documents || []), newDoc] } : s)
     );
   };
 
   const deleteSkillDocument = (skillId: string, documentId: string) => {
     setSkills((prev) =>
-      prev.map((skill) =>
-        skill.id === skillId
-          ? { ...skill, documents: skill.documents?.filter((doc) => doc.id !== documentId) }
-          : skill
-      )
+      prev.map((s) => s.id === skillId ? { ...s, documents: s.documents?.filter((d) => d.id !== documentId) } : s)
     );
   };
 
-  // Custom Templates
-  const saveCustomTemplate = (template: CustomTemplateSettings) => {
-    setCustomTemplate(template);
+  // ── Custom Templates (local only) ─────────────────────────────────────────────
+
+  const saveCustomTemplate = (template: CustomTemplateSettings) => setCustomTemplate(template);
+
+  // ── Projects ──────────────────────────────────────────────────────────────────
+
+  const addProject = async (project: Omit<Project, 'id' | 'createdAt'>) => {
+    const res = await projectsAPI.create(project);
+    setProjects((prev) => [...prev, mapProject(res)]);
   };
 
-  // Projects
-  const addProject = (project: Omit<Project, 'id' | 'createdAt'>) => {
-    const newProject: Project = {
-      ...project,
-      id: Date.now().toString(),
-      createdAt: new Date(),
-    };
-    setProjects((prev) => [...prev, newProject]);
+  const updateProject = async (id: string, projectUpdate: Partial<Project>) => {
+    const res = await projectsAPI.update(id, projectUpdate);
+    setProjects((prev) => prev.map((p) => (p.id === id ? mapProject(res) : p)));
   };
 
-  const updateProject = (id: string, projectUpdate: Partial<Project>) => {
-    setProjects((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...projectUpdate } : p))
-    );
-  };
-
-  const deleteProject = (id: string) => {
+  const deleteProject = async (id: string) => {
+    await projectsAPI.remove(id);
     setProjects((prev) => prev.filter((p) => p.id !== id));
   };
 
-  const updateProjectStatus = (id: string, status: Project['status']) => {
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === id
-          ? { ...p, status, completedAt: status === 'completed' ? new Date() : undefined }
-          : p
-      )
-    );
+  const updateProjectStatus = async (id: string, status: Project['status']) => {
+    const res = await projectsAPI.update(id, { status });
+    setProjects((prev) => prev.map((p) => (p.id === id ? mapProject(res) : p)));
   };
 
   const toggleMilestone = (projectId: string, milestoneId: string) => {
     setProjects((prev) =>
       prev.map((p) =>
         p.id === projectId
-          ? {
-              ...p,
-              milestones: p.milestones.map((m) =>
-                m.id === milestoneId ? { ...m, completed: !m.completed } : m
-              ),
-            }
+          ? { ...p, milestones: p.milestones.map((m) => m.id === milestoneId ? { ...m, completed: !m.completed } : m) }
           : p
       )
     );
   };
+
+  // ── Test Submission ───────────────────────────────────────────────────────────
 
   const submitTest = (taskId: string, answers: number[]): TestResult => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task || !task.testQuestions) {
       return { score: 0, totalQuestions: 0, passed: false, completedAt: new Date() };
     }
-
     let correctCount = 0;
-    task.testQuestions.forEach((question, index) => {
-      if (answers[index] === question.correctAnswer) {
-        correctCount++;
-      }
-    });
-
-    const score = correctCount;
-    const totalQuestions = task.testQuestions.length;
-    const passed = (correctCount / totalQuestions) >= 0.7; // 70% pass rate
-
-    const testResult: TestResult = {
-      score,
-      totalQuestions,
-      passed,
-      completedAt: new Date(),
-    };
-
-    // Update task with test result
+    task.testQuestions.forEach((q, i) => { if (answers[i] === q.correctAnswer) correctCount++; });
+    const result: TestResult = { score: correctCount, totalQuestions: task.testQuestions.length, passed: (correctCount / task.testQuestions.length) >= 0.7, completedAt: new Date() };
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? { ...t, testResult, status: passed ? 'completed' : 'in-progress', completedAt: passed ? new Date() : undefined }
-          : t
-      )
+      prev.map((t) => t.id === taskId ? { ...t, testResult: result, status: result.passed ? 'completed' : 'in-progress', completedAt: result.passed ? new Date() : undefined } : t)
     );
-
-    return testResult;
+    return result;
   };
 
   return (
     <AppContext.Provider
       value={{
-        user,
-        tasks,
-        domains,
-        skills,
-        certificates,
-        achievements,
-        socialLinks,
-        projects,
-        isAuthenticated,
-        login,
-        signup,
-        logout,
-        updateUser,
-        addTasks,
-        updateTask,
-        deleteTask,
-        updateTaskStatus,
-        addDomain,
-        updateDomain,
-        deleteDomain,
-        addSkill,
-        updateSkill,
-        deleteSkill,
-        addCertificate,
-        updateCertificate,
-        deleteCertificate,
-        addAchievement,
-        updateAchievement,
-        deleteAchievement,
-        addSocialLink,
-        updateSocialLink,
-        deleteSocialLink,
-        addSkillDocument,
-        deleteSkillDocument,
-        customTemplate,
-        saveCustomTemplate,
+        user, tasks, domains, skills, certificates, achievements, socialLinks,
+        projects, isAuthenticated, isLoading, authError,
+        login, signup, logout, updateUser,
+        addTasks, updateTask, deleteTask, updateTaskStatus,
+        addDomain, updateDomain, deleteDomain,
+        addSkill, updateSkill, deleteSkill,
+        addCertificate, updateCertificate, deleteCertificate,
+        addAchievement, updateAchievement, deleteAchievement,
+        addSocialLink, updateSocialLink, deleteSocialLink,
+        addSkillDocument, deleteSkillDocument,
+        customTemplate, saveCustomTemplate,
         submitTest,
-        projects,
-        addProject,
-        updateProject,
-        deleteProject,
-        updateProjectStatus,
-        toggleMilestone,
+        addProject, updateProject, deleteProject, updateProjectStatus, toggleMilestone,
       }}
     >
       {children}
@@ -547,8 +567,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useApp() {
   const context = useContext(AppContext);
-  if (context === undefined) {
-    throw new Error('useApp must be used within AppProvider');
-  }
+  if (context === undefined) throw new Error('useApp must be used within AppProvider');
   return context;
 }
