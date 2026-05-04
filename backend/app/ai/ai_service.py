@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import HTTPException
 from app.config.db import settings
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
 
 
 def _extract_json(text: str) -> Any:
