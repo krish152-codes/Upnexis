@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     MONGO_URI: str = "mongodb://localhost:27017/upnexis"
     JWT_SECRET: str = "change_this_secret_in_production"
     OPENAI_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
     # Adzuna Job API — free keys at: https://developer.adzuna.com/
     ADZUNA_APP_ID: str = ""
